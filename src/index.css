@@ -583,3 +583,41 @@ td.z {
 .gap {
   margin-top: 16px;
 }
+
+/* ---- 準備（頒布物・イベントの登録） ---- */
+.lines .part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.problems {
+  margin: 12px 0 0;
+  padding-left: 20px;
+}
+
+button.danger {
+  border: 2px solid var(--bad);
+  color: var(--bad);
+  font-weight: 700;
+}
+
+table.counts th {
+  font-weight: 400;
+  vertical-align: middle;
+}
+
+table.counts label {
+  color: var(--ink);
+  font-size: 15px;
+  margin: 0;
+}
+
+table.counts td {
+  width: 7em;
+}
+
+table.counts input {
+  text-align: right;
+}

@@ -16,6 +16,8 @@ interface Props {
   pending: number
   onSelectEvent: (id: string) => void
   onSwitchCircle: (id: string) => void
+  onOpenItems: () => void
+  onOpenEvents: () => void
   onToast: (text: string) => void
 }
 
@@ -30,6 +32,8 @@ export function CircleScreen({
   pending,
   onSelectEvent,
   onSwitchCircle,
+  onOpenItems,
+  onOpenEvents,
   onToast,
 }: Props) {
   const [invite, setInvite] = useState<string | null>(null)
@@ -79,6 +83,16 @@ export function CircleScreen({
       ) : (
         <p className="note">イベントがまだありません。</p>
       )}
+
+      <h2 className="section">準備</h2>
+      <div className="quick">
+        <button type="button" onClick={onOpenItems}>
+          頒布物{isRep ? 'の登録' : 'を見る'}
+        </button>
+        <button type="button" onClick={onOpenEvents}>
+          イベント{isRep ? 'の登録' : 'を見る'}
+        </button>
+      </div>
 
       <h2 className="section">メンバー</h2>
       <ul className="log">

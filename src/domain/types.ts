@@ -34,6 +34,10 @@ export interface Item {
   authorId: string
   /** セットのときだけ持つ */
   parts?: SetPart[]
+  /** 並び順（登録した時刻）。同じ種別の中で小さい順に並べる */
+  sort?: number
+  /** 頒布をやめた（レジに出さない）。記録に使われた頒布物は消さずにこうする */
+  archived?: boolean
 }
 
 export interface CircleEvent {

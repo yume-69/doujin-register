@@ -4,20 +4,23 @@ import { useMemo, useState } from 'react'
 import { buildSale, cartCount, cartLines, changeQty, type Cart } from './domain/cart'
 import { remainingStock, toItemMap } from './domain/ledger'
 import { formatYen } from './domain/money'
+import { sortItems } from './domain/prep'
 import { buildCancel, buildGift, cancelProblem } from './domain/records'
 import type { CircleEvent, TxBase } from './domain/types'
 import { getDeviceId, newId } from './data/device'
 import { appendTx, type CircleData, type MyCircle } from './firebase/circles'
 import { CheckoutScreen } from './screens/CheckoutScreen'
 import { CircleScreen } from './screens/CircleScreen'
+import { EventsScreen } from './screens/EventsScreen'
 import { GiftScreen, type GiftInput } from './screens/GiftScreen'
+import { ItemsScreen } from './screens/ItemsScreen'
 import { LogScreen } from './screens/LogScreen'
 import { RegisterScreen, type Category } from './screens/RegisterScreen'
 import { StockScreen } from './screens/StockScreen'
 import { useOnline, useToast } from './ui/hooks'
 
-type View = 'reg' | 'pay' | 'gift' | 'log' | 'stock' | 'circle'
-type Tab = Exclude<View, 'pay' | 'circle'>
+type View = 'reg' | 'pay' | 'gift' | 'log' | 'stock' | 'circle' | 'items' | 'events'
+type Tab = Exclude<View, 'pay' | 'circle' | 'items' | 'events'>
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'reg', label: 'レジ' },
@@ -59,12 +62,15 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
   const isRep = me?.role === '代表者'
   const event = pickEvent(events, eventId)
   const itemMap = useMemo(() => toItemMap(items), [items])
+  // レジ・譲渡・在庫に出すのは、頒布をやめていないもの（並びは種別順・登録順）
+  const activeItems = useMemo(() => sortItems(items.filter((i) => !i.archived)), [items])
   const remaining = useMemo(
     () => (event ? remainingStock(event, items, txs) : new Map<string, number>()),
     [event, items, txs],
   )
 
-  const tab: Tab | null = view === 'pay' ? 'reg' : view === 'circle' ? null : view
+  const tab: Tab | null =
+    view === 'pay' ? 'reg' : view === 'circle' || view === 'items' || view === 'events' ? null : view
 
   const selectEvent = (id: string) => {
     setEventId(id)
@@ -143,6 +149,33 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
         pending={pending}
         onSelectEvent={selectEvent}
         onSwitchCircle={onSwitchCircle}
+        onOpenItems={() => setView('items')}
+        onOpenEvents={() => setView('events')}
+        onToast={show}
+      />
+    )
+  } else if (view === 'items') {
+    screen = (
+      <ItemsScreen
+        circleId={circle.id}
+        items={items}
+        members={members}
+        txs={txs}
+        isRep={isRep}
+        onBack={() => setView('circle')}
+        onToast={show}
+      />
+    )
+  } else if (view === 'events') {
+    screen = (
+      <EventsScreen
+        circleId={circle.id}
+        events={events}
+        items={items}
+        txs={txs}
+        isRep={isRep}
+        onBack={() => setView('circle')}
+        onSaved={selectEvent}
         onToast={show}
       />
     )
@@ -152,14 +185,16 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
         <p className="empty">
           イベントがまだありません。
           <br />
-          頒布物とイベントの登録画面は次の段階で作ります。
+          {isRep
+            ? '上のサークル名を押して、頒布物とイベントを登録してください。'
+            : '代表者がイベントを登録するまでお待ちください。'}
         </p>
       </main>
     )
   } else if (view === 'reg') {
     screen = (
       <RegisterScreen
-        items={items}
+        items={activeItems}
         itemMap={itemMap}
         remaining={remaining}
         cart={cart}
@@ -183,7 +218,7 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
   } else if (view === 'gift') {
     screen = (
       <GiftScreen
-        items={items}
+        items={activeItems}
         itemMap={itemMap}
         remaining={remaining}
         txs={txs}
@@ -205,7 +240,7 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
     screen = (
       <StockScreen
         event={event}
-        items={items}
+        items={activeItems}
         itemMap={itemMap}
         members={members}
         remaining={remaining}

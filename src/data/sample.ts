@@ -6,6 +6,7 @@ import type { CircleEvent, Item } from '../domain/types'
 import { newId } from './device'
 
 export function sampleSeed(circleId: string, repId: string): { items: Item[]; event: CircleEvent } {
+  let order = 0
   const item = (
     id: string,
     name: string,
@@ -13,7 +14,7 @@ export function sampleSeed(circleId: string, repId: string): { items: Item[]; ev
     price: number,
     parts?: Item['parts'],
   ): Item => {
-    const it: Item = { id, circleId, name, type, price, authorId: repId }
+    const it: Item = { id, circleId, name, type, price, authorId: repId, sort: ++order }
     if (parts) it.parts = parts
     return it
   }

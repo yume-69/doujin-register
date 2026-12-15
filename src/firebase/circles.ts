@@ -11,6 +11,7 @@
 import {
   Timestamp,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
@@ -250,4 +251,22 @@ export function useCircleData(circleId: string): CircleData | undefined {
  */
 export function appendTx(tx: Transaction, onRejected: (error: unknown) => void): void {
   setDoc(doc(sub(tx.circleId, 'txs'), tx.id), tx).catch(onRejected)
+}
+
+/** 頒布物を登録・更新する（代表者だけ）。電波がなくても端末にすぐ反映される */
+export function saveItem(item: Item, onRejected: (error: unknown) => void): void {
+  setDoc(doc(sub(item.circleId, 'items'), item.id), item).catch(onRejected)
+}
+
+export function deleteItem(circleId: string, itemId: string, onRejected: (error: unknown) => void): void {
+  deleteDoc(doc(sub(circleId, 'items'), itemId)).catch(onRejected)
+}
+
+/** イベントを登録・更新する（代表者だけ） */
+export function saveEvent(event: CircleEvent, onRejected: (error: unknown) => void): void {
+  setDoc(doc(sub(event.circleId, 'events'), event.id), event).catch(onRejected)
+}
+
+export function deleteEvent(circleId: string, eventId: string, onRejected: (error: unknown) => void): void {
+  deleteDoc(doc(sub(circleId, 'events'), eventId)).catch(onRejected)
 }
