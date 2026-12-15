@@ -72,6 +72,33 @@ export function usedUnits(
   return used
 }
 
+export interface UnitBreakdown {
+  /** 販売で出た数（セットで出た分を含む） */
+  sold: number
+  /** 譲渡で出た数（セットで出た分を含む） */
+  gifted: number
+}
+
+/** 単品ごとに、販売と譲渡のそれぞれで出ていった数（在庫一覧用） */
+export function unitBreakdown(
+  txs: readonly Transaction[],
+  eventId: string,
+  items: ItemMap,
+): Map<string, UnitBreakdown> {
+  const result = new Map<string, UnitBreakdown>()
+  for (const tx of activeTxs(txs, eventId)) {
+    for (const line of tx.lines) {
+      for (const [id, qty] of unitsOfLine(line, items)) {
+        const b = result.get(id) ?? { sold: 0, gifted: 0 }
+        if (tx.kind === 'sale') b.sold += qty
+        else b.gifted += qty
+        result.set(id, b)
+      }
+    }
+  }
+  return result
+}
+
 /**
  * 頒布物ごとの残り数。
  * 単品は「搬入数 − 出ていった数」。オフラインの端末が同時に売ると負になることがあり、

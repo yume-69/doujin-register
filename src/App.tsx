@@ -2,10 +2,21 @@ import { useEffect, useMemo, useState } from 'react'
 import { buildSale, cartCount, cartLines, changeQty, type Cart } from './domain/cart'
 import { remainingStock, toItemMap } from './domain/ledger'
 import { formatYen } from './domain/money'
-import { sampleCircle, sampleEvent, sampleItems, sampleMemberId } from './data/sample'
+import { buildCancel, buildGift, cancelProblem } from './domain/records'
+import type { Member, TxBase } from './domain/types'
+import {
+  sampleCircle,
+  sampleEvent,
+  sampleItems,
+  sampleMemberId,
+  sampleMembers,
+} from './data/sample'
 import { appendTx, getDeviceId, newId, useTxs } from './data/useLedger'
 import { CheckoutScreen } from './screens/CheckoutScreen'
+import { GiftScreen, type GiftInput } from './screens/GiftScreen'
+import { LogScreen } from './screens/LogScreen'
 import { RegisterScreen, type Category } from './screens/RegisterScreen'
+import { StockScreen } from './screens/StockScreen'
 
 type View = 'reg' | 'pay' | 'gift' | 'log' | 'stock'
 type Tab = Exclude<View, 'pay'>
@@ -47,6 +58,8 @@ export default function App() {
   const [view, setView] = useState<View>('reg')
   const [cart, setCart] = useState<Cart>({})
   const [category, setCategory] = useState<Category>('すべて')
+  // ログインを作るまでは、履歴画面の切り替えで代表者かどうかを決める
+  const [isRep, setIsRep] = useState(true)
   const online = useOnline()
   const txs = useTxs()
   const { toast, show } = useToast()
@@ -66,19 +79,24 @@ export default function App() {
     if (view === 'pay' && cartCount(next) === 0) setView('reg')
   }
 
+  const baseMember = sampleMembers.find((m) => m.id === sampleMemberId)
+  const actingMember: Member | undefined = baseMember && {
+    ...baseMember,
+    role: isRep ? '代表者' : 'メンバー',
+  }
+
+  /** 新しい取引に共通する項目 */
+  const txBase = (): TxBase => ({
+    id: newId(),
+    circleId: sampleCircle.id,
+    eventId: event.id,
+    at: Date.now(),
+    memberId: sampleMemberId,
+    deviceId: getDeviceId(),
+  })
+
   const onConfirm = (paid: number) => {
-    const sale = buildSale(
-      {
-        id: newId(),
-        circleId: sampleCircle.id,
-        eventId: event.id,
-        at: Date.now(),
-        memberId: sampleMemberId,
-        deviceId: getDeviceId(),
-      },
-      cartLines(cart, itemMap),
-      paid,
-    )
+    const sale = buildSale(txBase(), cartLines(cart, itemMap), paid)
     if (!appendTx(sale)) {
       show('端末に保存できませんでした。もう一度お試しください')
       return
@@ -86,6 +104,35 @@ export default function App() {
     setCart({})
     setView('reg')
     show(`記録しました。おつり ${formatYen(sale.paid - sale.total)}`)
+  }
+
+  const onGift = (input: GiftInput): boolean => {
+    const gift = buildGift(
+      txBase(),
+      [{ itemId: input.itemId, qty: input.qty }],
+      input.to,
+      input.reason,
+      input.received,
+    )
+    if (!appendTx(gift)) {
+      show('端末に保存できませんでした。もう一度お試しください')
+      return false
+    }
+    show(`${itemMap.get(input.itemId)?.name} ×${input.qty} を譲渡として記録しました`)
+    return true
+  }
+
+  const onCancel = (targetId: string) => {
+    const problem = cancelProblem(txs, targetId, actingMember)
+    if (problem) {
+      show(problem === '権限なし' ? '取り消しは代表者だけができます' : 'この取引は取り消せません')
+      return
+    }
+    if (!appendTx(buildCancel(txBase(), targetId))) {
+      show('端末に保存できませんでした。もう一度お試しください')
+      return
+    }
+    show('取り消しを記録しました（元の記録は残ります）')
   }
 
   let screen
@@ -113,12 +160,38 @@ export default function App() {
         onConfirm={onConfirm}
       />
     )
+  } else if (view === 'gift') {
+    screen = (
+      <GiftScreen
+        items={items}
+        itemMap={itemMap}
+        remaining={remaining}
+        txs={txs}
+        eventId={event.id}
+        onSave={onGift}
+      />
+    )
+  } else if (view === 'log') {
+    screen = (
+      <LogScreen
+        txs={txs}
+        eventId={event.id}
+        itemMap={itemMap}
+        isRep={isRep}
+        onToggleRep={setIsRep}
+        onCancel={onCancel}
+      />
+    )
   } else {
     screen = (
-      <main className="body">
-        {/* 譲渡・履歴・在庫は次の段階で試作品から移す */}
-        <p className="empty">{TABS.find((t) => t.id === view)?.label}画面（準備中）</p>
-      </main>
+      <StockScreen
+        event={event}
+        items={items}
+        itemMap={itemMap}
+        members={sampleMembers}
+        remaining={remaining}
+        txs={txs}
+      />
     )
   }
 
