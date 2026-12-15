@@ -37,7 +37,7 @@ export function signInErrorMessage(error: unknown): string | null {
     return 'ログイン画面が開けませんでした。ブラウザのポップアップを許可してください'
   }
   if (code === 'auth/unauthorized-domain') {
-    return 'このアドレスからはログインできません。Firebase の「承認済みドメイン」に追加が必要です'
+    return `このアドレスからはログインできません。Firebase の「承認済みドメイン」に ${window.location.hostname} を追加してください`
   }
   if (code === 'auth/network-request-failed') {
     return '電波がないためログインできません。つながる場所でもう一度お試しください'
