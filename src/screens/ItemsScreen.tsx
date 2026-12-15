@@ -1,6 +1,6 @@
 // 頒布物の一覧・登録・編集（代表者だけが変更できる）
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { newId } from '../data/device'
 import { formatYen } from '../domain/money'
 import {
@@ -23,7 +23,10 @@ interface Props {
   members: readonly Member[]
   txs: readonly Transaction[]
   isRep: boolean
-  onBack: () => void
+  /** 一覧の上に出すもの（登録タブの切り替えなど） */
+  header?: ReactNode
+  /** なければ「戻る」を出さない */
+  onBack?: () => void
   onToast: (text: string) => void
 }
 
@@ -43,7 +46,7 @@ const draftOf = (item: Item): ItemDraft => ({
   parts: item.parts?.map((p) => ({ ...p })) ?? [],
 })
 
-export function ItemsScreen({ circleId, items, members, txs, isRep, onBack, onToast }: Props) {
+export function ItemsScreen({ circleId, items, members, txs, isRep, header, onBack, onToast }: Props) {
   // null は一覧、'new' は新しく登録、それ以外は編集中の頒布物の id
   const [editing, setEditing] = useState<string | null>(null)
   const memberName = (id: string) => members.find((m) => m.id === id)?.displayName ?? '不明'
@@ -81,6 +84,7 @@ export function ItemsScreen({ circleId, items, members, txs, isRep, onBack, onTo
   return (
     <>
       <main className="body">
+        {header}
         <h2>頒布物</h2>
         {!isRep && <p className="note lead">頒布物の登録と変更は代表者だけができます。</p>}
         {sorted.length === 0 ? (
@@ -109,10 +113,12 @@ export function ItemsScreen({ circleId, items, members, txs, isRep, onBack, onTo
           </ul>
         )}
       </main>
-      <div className={isRep ? 'bar two' : 'bar one'}>
-        <button type="button" onClick={onBack}>
-          戻る
-        </button>
+      <div className={isRep && onBack ? 'bar two' : 'bar one'}>
+        {onBack && (
+          <button type="button" onClick={onBack}>
+            戻る
+          </button>
+        )}
         {isRep && (
           <button type="button" className="primary" onClick={() => setEditing('new')}>
             ＋ 頒布物を追加

@@ -20,7 +20,7 @@ import { StockScreen } from './screens/StockScreen'
 import { useOnline, useToast } from './ui/hooks'
 
 type View = 'reg' | 'pay' | 'gift' | 'log' | 'stock' | 'circle' | 'items' | 'events'
-type Tab = Exclude<View, 'pay' | 'circle' | 'items' | 'events'>
+type Tab = 'reg' | 'gift' | 'log' | 'stock' | 'prep'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'reg', label: 'レジ' },
@@ -28,6 +28,9 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'log', label: '履歴' },
   { id: 'stock', label: '在庫' },
 ]
+
+/** 代表者だけに出すタブ（頒布物とイベントの登録） */
+const REP_TAB: { id: Tab; label: string } = { id: 'prep', label: '登録' }
 
 const eventKey = (circleId: string) => `doujin-register:v1:event:${circleId}`
 
@@ -69,8 +72,32 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
     [event, items, txs],
   )
 
-  const tab: Tab | null =
-    view === 'pay' ? 'reg' : view === 'circle' || view === 'items' || view === 'events' ? null : view
+  const tabs = isRep ? [...TABS, REP_TAB] : TABS
+  let tab: Tab | null = null
+  if (view === 'pay') tab = 'reg'
+  else if (view === 'items' || view === 'events') tab = isRep ? 'prep' : null
+  else if (view !== 'circle') tab = view
+
+  // 登録タブは、前回開いていた方（頒布物かイベント）を開く
+  const [prepView, setPrepView] = useState<'items' | 'events'>('items')
+  const openTab = (t: Tab) => setView(t === 'prep' ? prepView : t)
+  const openPrep = (v: 'items' | 'events') => {
+    setPrepView(v)
+    setView(v)
+  }
+
+  // 代表者は登録タブの中で頒布物とイベントを切り替える。メンバーはサークル画面から見る
+  const prepSwitch = isRep ? (
+    <div className="cats" role="group" aria-label="登録するもの">
+      <button type="button" aria-pressed={view === 'items'} onClick={() => openPrep('items')}>
+        頒布物
+      </button>
+      <button type="button" aria-pressed={view === 'events'} onClick={() => openPrep('events')}>
+        イベント
+      </button>
+    </div>
+  ) : undefined
+  const prepBack = isRep ? undefined : () => setView('circle')
 
   const selectEvent = (id: string) => {
     setEventId(id)
@@ -149,8 +176,8 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
         pending={pending}
         onSelectEvent={selectEvent}
         onSwitchCircle={onSwitchCircle}
-        onOpenItems={() => setView('items')}
-        onOpenEvents={() => setView('events')}
+        onOpenItems={() => openPrep('items')}
+        onOpenEvents={() => openPrep('events')}
         onToast={show}
       />
     )
@@ -162,7 +189,8 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
         members={members}
         txs={txs}
         isRep={isRep}
-        onBack={() => setView('circle')}
+        header={prepSwitch}
+        onBack={prepBack}
         onToast={show}
       />
     )
@@ -174,7 +202,8 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
         items={items}
         txs={txs}
         isRep={isRep}
-        onBack={() => setView('circle')}
+        header={prepSwitch}
+        onBack={prepBack}
         onSaved={selectEvent}
         onToast={show}
       />
@@ -186,7 +215,7 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
           イベントがまだありません。
           <br />
           {isRep
-            ? '上のサークル名を押して、頒布物とイベントを登録してください。'
+            ? '下の「登録」タブから、頒布物とイベントを登録してください。'
             : '代表者がイベントを登録するまでお待ちください。'}
         </p>
       </main>
@@ -277,12 +306,12 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
       {screen}
 
       <nav className="tabs" aria-label="画面の切り替え">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             aria-current={tab === t.id ? 'page' : undefined}
-            onClick={() => setView(t.id)}
+            onClick={() => openTab(t.id)}
           >
             {t.label}
           </button>

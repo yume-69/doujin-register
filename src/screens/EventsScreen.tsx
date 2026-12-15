@@ -1,6 +1,6 @@
 // イベントの一覧・登録・編集（代表者だけが変更できる）
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { newId } from '../data/device'
 import { formatYen } from '../domain/money'
 import {
@@ -24,7 +24,10 @@ interface Props {
   items: readonly Item[]
   txs: readonly Transaction[]
   isRep: boolean
-  onBack: () => void
+  /** 一覧の上に出すもの（登録タブの切り替えなど） */
+  header?: ReactNode
+  /** なければ「戻る」を出さない */
+  onBack?: () => void
   onSaved: (eventId: string) => void
   onToast: (text: string) => void
 }
@@ -43,7 +46,7 @@ const draftOf = (e: CircleEvent): EventDraft => ({
   brought: Object.fromEntries(Object.entries(e.brought).map(([id, n]) => [id, String(n)])),
 })
 
-export function EventsScreen({ circleId, events, items, txs, isRep, onBack, onSaved, onToast }: Props) {
+export function EventsScreen({ circleId, events, items, txs, isRep, header, onBack, onSaved, onToast }: Props) {
   const [editing, setEditing] = useState<string | null>(null)
   const onRejected = () => onToast('保存できませんでした。代表者だけが変更できます')
 
@@ -78,6 +81,7 @@ export function EventsScreen({ circleId, events, items, txs, isRep, onBack, onSa
   return (
     <>
       <main className="body">
+        {header}
         <h2>イベント</h2>
         {!isRep && <p className="note lead">イベントの登録と変更は代表者だけができます。</p>}
         {sorted.length === 0 ? (
@@ -105,10 +109,12 @@ export function EventsScreen({ circleId, events, items, txs, isRep, onBack, onSa
           </ul>
         )}
       </main>
-      <div className={isRep ? 'bar two' : 'bar one'}>
-        <button type="button" onClick={onBack}>
-          戻る
-        </button>
+      <div className={isRep && onBack ? 'bar two' : 'bar one'}>
+        {onBack && (
+          <button type="button" onClick={onBack}>
+            戻る
+          </button>
+        )}
         {isRep && (
           <button type="button" className="primary" onClick={() => setEditing('new')}>
             ＋ イベントを追加

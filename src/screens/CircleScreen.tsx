@@ -84,15 +84,19 @@ export function CircleScreen({
         <p className="note">イベントがまだありません。</p>
       )}
 
-      <h2 className="section">準備</h2>
-      <div className="quick">
-        <button type="button" onClick={onOpenItems}>
-          頒布物{isRep ? 'の登録' : 'を見る'}
-        </button>
-        <button type="button" onClick={onOpenEvents}>
-          イベント{isRep ? 'の登録' : 'を見る'}
-        </button>
-      </div>
+      <h2 className="section">頒布物とイベント</h2>
+      {isRep ? (
+        <p className="note lead">登録と変更は、画面下の「登録」タブから行います。</p>
+      ) : (
+        <div className="quick">
+          <button type="button" onClick={onOpenItems}>
+            頒布物を見る
+          </button>
+          <button type="button" onClick={onOpenEvents}>
+            イベントを見る
+          </button>
+        </div>
+      )}
 
       <h2 className="section">メンバー</h2>
       <ul className="log">
