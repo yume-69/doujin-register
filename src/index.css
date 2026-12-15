@@ -566,3 +566,20 @@ td.z {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* ---- ヘッダーのサークル名（押すとサークル画面） ---- */
+.top .title {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  min-height: 44px;
+}
+
+.top .title[aria-current='page'] small {
+  color: var(--ac);
+}
+
+.gap {
+  margin-top: 16px;
+}

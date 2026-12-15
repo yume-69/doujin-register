@@ -1,231 +1,98 @@
-import { useEffect, useMemo, useState } from 'react'
-import { buildSale, cartCount, cartLines, changeQty, type Cart } from './domain/cart'
-import { remainingStock, toItemMap } from './domain/ledger'
-import { formatYen } from './domain/money'
-import { buildCancel, buildGift, cancelProblem } from './domain/records'
-import type { Member, TxBase } from './domain/types'
+// 入口：ログイン → サークルの用意（作成・招待から参加）→ イベント当日の画面
+
+import { useState } from 'react'
+import type { User } from 'firebase/auth'
+import { EventDay } from './EventDay'
+import { parseInvite, useCircleData, useMyCircles, type MyCircle } from './firebase/circles'
+import { useAuthUser } from './firebase/session'
 import {
-  sampleCircle,
-  sampleEvent,
-  sampleItems,
-  sampleMemberId,
-  sampleMembers,
-} from './data/sample'
-import { appendTx, getDeviceId, newId, useTxs } from './data/useLedger'
-import { CheckoutScreen } from './screens/CheckoutScreen'
-import { GiftScreen, type GiftInput } from './screens/GiftScreen'
-import { LogScreen } from './screens/LogScreen'
-import { RegisterScreen, type Category } from './screens/RegisterScreen'
-import { StockScreen } from './screens/StockScreen'
+  JoinScreen,
+  LoadingScreen,
+  SetupScreen,
+  SignInScreen,
+} from './screens/StartScreens'
 
-type View = 'reg' | 'pay' | 'gift' | 'log' | 'stock'
-type Tab = Exclude<View, 'pay'>
+const CIRCLE_KEY = 'doujin-register:v1:circle'
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'reg', label: 'レジ' },
-  { id: 'gift', label: '譲渡' },
-  { id: 'log', label: '履歴' },
-  { id: 'stock', label: '在庫' },
-]
-
-function useOnline(): boolean {
-  const [online, setOnline] = useState(navigator.onLine)
-  useEffect(() => {
-    const update = () => setOnline(navigator.onLine)
-    window.addEventListener('online', update)
-    window.addEventListener('offline', update)
-    return () => {
-      window.removeEventListener('online', update)
-      window.removeEventListener('offline', update)
-    }
-  }, [])
-  return online
-}
-
-/** 画面下に少しの間だけ出るお知らせ */
-function useToast() {
-  const [toast, setToast] = useState<{ text: string; at: number } | null>(null)
-  useEffect(() => {
-    if (!toast) return
-    const timer = setTimeout(() => setToast(null), 2600)
-    return () => clearTimeout(timer)
-  }, [toast])
-  const show = (text: string) => setToast({ text, at: Date.now() })
-  return { toast, show }
+function savedCircleId(): string | null {
+  try {
+    return localStorage.getItem(CIRCLE_KEY)
+  } catch {
+    return null
+  }
 }
 
 export default function App() {
-  const [view, setView] = useState<View>('reg')
-  const [cart, setCart] = useState<Cart>({})
-  const [category, setCategory] = useState<Category>('すべて')
-  // ログインを作るまでは、履歴画面の切り替えで代表者かどうかを決める
-  const [isRep, setIsRep] = useState(true)
-  const online = useOnline()
-  const txs = useTxs()
-  const { toast, show } = useToast()
+  const user = useAuthUser()
+  if (user === undefined) return <LoadingScreen />
+  if (!user) return <SignInScreen />
+  return <SignedIn key={user.uid} user={user} />
+}
 
-  // サーバーとつなぐまではサンプルのイベントと頒布物で動かす
-  const event = sampleEvent
-  const items = sampleItems
-  const itemMap = useMemo(() => toItemMap(items), [items])
-  const remaining = useMemo(() => remainingStock(event, items, txs), [event, items, txs])
+function SignedIn({ user }: { user: User }) {
+  const circles = useMyCircles(user.uid)
+  const [invite, setInvite] = useState(() => parseInvite(window.location.search))
+  const [selected, setSelected] = useState<string | null>(savedCircleId)
+  const defaultName = user.displayName ?? ''
 
-  const tab: Tab = view === 'pay' ? 'reg' : view
-
-  const onChangeQty = (itemId: string, delta: number) => {
-    const next = changeQty(cart, itemId, delta)
-    setCart(next)
-    // お会計画面で全部消したらレジに戻る
-    if (view === 'pay' && cartCount(next) === 0) setView('reg')
+  const clearInvite = () => {
+    setInvite(null)
+    window.history.replaceState(null, '', window.location.pathname)
   }
 
-  const baseMember = sampleMembers.find((m) => m.id === sampleMemberId)
-  const actingMember: Member | undefined = baseMember && {
-    ...baseMember,
-    role: isRep ? '代表者' : 'メンバー',
-  }
-
-  /** 新しい取引に共通する項目 */
-  const txBase = (): TxBase => ({
-    id: newId(),
-    circleId: sampleCircle.id,
-    eventId: event.id,
-    at: Date.now(),
-    memberId: sampleMemberId,
-    deviceId: getDeviceId(),
-  })
-
-  const onConfirm = (paid: number) => {
-    const sale = buildSale(txBase(), cartLines(cart, itemMap), paid)
-    if (!appendTx(sale)) {
-      show('端末に保存できませんでした。もう一度お試しください')
-      return
+  const select = (circleId: string) => {
+    if (invite) clearInvite()
+    setSelected(circleId)
+    try {
+      localStorage.setItem(CIRCLE_KEY, circleId)
+    } catch {
+      // 保存できなくても、この画面を開いている間は選んだサークルのまま使える
     }
-    setCart({})
-    setView('reg')
-    show(`記録しました。おつり ${formatYen(sale.paid - sale.total)}`)
   }
 
-  const onGift = (input: GiftInput): boolean => {
-    const gift = buildGift(
-      txBase(),
-      [{ itemId: input.itemId, qty: input.qty }],
-      input.to,
-      input.reason,
-      input.received,
-    )
-    if (!appendTx(gift)) {
-      show('端末に保存できませんでした。もう一度お試しください')
-      return false
-    }
-    show(`${itemMap.get(input.itemId)?.name} ×${input.qty} を譲渡として記録しました`)
-    return true
+  if (circles === undefined) {
+    return <LoadingScreen text="サークルを読み込み中…（初めて使う端末では電波が必要です）" />
   }
 
-  const onCancel = (targetId: string) => {
-    const problem = cancelProblem(txs, targetId, actingMember)
-    if (problem) {
-      show(problem === '権限なし' ? '取り消しは代表者だけができます' : 'この取引は取り消せません')
-      return
-    }
-    if (!appendTx(buildCancel(txBase(), targetId))) {
-      show('端末に保存できませんでした。もう一度お試しください')
-      return
-    }
-    show('取り消しを記録しました（元の記録は残ります）')
-  }
-
-  let screen
-  if (view === 'reg') {
-    screen = (
-      <RegisterScreen
-        items={items}
-        itemMap={itemMap}
-        remaining={remaining}
-        cart={cart}
-        category={category}
-        onCategory={setCategory}
-        onChangeQty={onChangeQty}
-        onCheckout={() => setView('pay')}
-      />
-    )
-  } else if (view === 'pay') {
-    screen = (
-      <CheckoutScreen
-        itemMap={itemMap}
-        remaining={remaining}
-        cart={cart}
-        onChangeQty={onChangeQty}
-        onBack={() => setView('reg')}
-        onConfirm={onConfirm}
-      />
-    )
-  } else if (view === 'gift') {
-    screen = (
-      <GiftScreen
-        items={items}
-        itemMap={itemMap}
-        remaining={remaining}
-        txs={txs}
-        eventId={event.id}
-        onSave={onGift}
-      />
-    )
-  } else if (view === 'log') {
-    screen = (
-      <LogScreen
-        txs={txs}
-        eventId={event.id}
-        itemMap={itemMap}
-        isRep={isRep}
-        onToggleRep={setIsRep}
-        onCancel={onCancel}
-      />
-    )
-  } else {
-    screen = (
-      <StockScreen
-        event={event}
-        items={items}
-        itemMap={itemMap}
-        members={sampleMembers}
-        remaining={remaining}
-        txs={txs}
+  if (invite && !circles.some((c) => c.id === invite.circleId)) {
+    return (
+      <JoinScreen
+        uid={user.uid}
+        circleId={invite.circleId}
+        code={invite.code}
+        defaultName={defaultName}
+        onJoined={select}
+        onCancel={clearInvite}
       />
     )
   }
 
-  return (
-    <div className="app">
-      <header className="top">
-        <h1>
-          {event.name} {event.space}
-          <small>サンプルデータ（この端末にだけ保存）</small>
-        </h1>
-        <span className="sync">
-          <span className={online ? 'dot' : 'dot off'} />
-          {online ? 'オンライン' : 'オフライン（端末に保存）'}
-        </span>
-      </header>
+  // すでに入っているサークルの招待リンクを開いたときは、そのサークルを開く
+  const target = invite?.circleId ?? selected
+  const circle = circles.find((c) => c.id === target) ?? circles[0]
 
-      {screen}
+  if (!circle) {
+    return <SetupScreen uid={user.uid} defaultName={defaultName} onCreated={select} />
+  }
 
-      <nav className="tabs" aria-label="画面の切り替え">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            aria-current={tab === t.id ? 'page' : undefined}
-            onClick={() => setView(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </nav>
+  return <CircleGate key={circle.id} uid={user.uid} circle={circle} circles={circles} onSwitch={select} />
+}
 
-      <div className={toast ? 'toast on' : 'toast'} role="status" aria-live="polite">
-        {toast?.text}
-      </div>
-    </div>
-  )
+function CircleGate({
+  uid,
+  circle,
+  circles,
+  onSwitch,
+}: {
+  uid: string
+  circle: MyCircle
+  circles: MyCircle[]
+  onSwitch: (circleId: string) => void
+}) {
+  const data = useCircleData(circle.id)
+  if (!data) return <LoadingScreen text={`「${circle.name}」のデータを読み込み中…`} />
+  if (data.denied) {
+    return <LoadingScreen text={`「${circle.name}」のデータを読めません。サークルから外された可能性があります。`} />
+  }
+  return <EventDay uid={uid} circle={circle} circles={circles} data={data} onSwitchCircle={onSwitch} />
 }

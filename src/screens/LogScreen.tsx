@@ -68,11 +68,10 @@ interface Props {
   eventId: string
   itemMap: ReadonlyMap<string, Item>
   isRep: boolean
-  onToggleRep: (v: boolean) => void
   onCancel: (targetId: string) => void
 }
 
-export function LogScreen({ txs, eventId, itemMap, isRep, onToggleRep, onCancel }: Props) {
+export function LogScreen({ txs, eventId, itemMap, isRep, onCancel }: Props) {
   // 取り消しは2回押して確定する（押し間違い防止）
   const [armed, setArmed] = useState<string | null>(null)
   const history = historyOf(txs, eventId)
@@ -81,18 +80,6 @@ export function LogScreen({ txs, eventId, itemMap, isRep, onToggleRep, onCancel 
   return (
     <main className="body">
       <h2>取引履歴</h2>
-      <p className="toggle">
-        <input
-          type="checkbox"
-          id="rep"
-          checked={isRep}
-          onChange={(e) => {
-            onToggleRep(e.target.checked)
-            setArmed(null)
-          }}
-        />
-        <label htmlFor="rep">代表者として操作する（ログインを作るまでの仮の切り替え）</label>
-      </p>
       {!isRep && <p className="note">取り消しは代表者だけができます。</p>}
 
       {history.length === 0 ? (
