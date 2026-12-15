@@ -64,9 +64,26 @@ export interface NewCircleSeed {
   event: CircleEvent
 }
 
+/** サークル作成でどこまで進んだか（失敗したときの表示用） */
+export class CreateCircleError extends Error {
+  readonly step: 'circle' | 'sample'
+  readonly code: string
+  readonly circleId?: string
+
+  constructor(step: 'circle' | 'sample', code: string, circleId?: string) {
+    super(`${step}: ${code}`)
+    this.step = step
+    this.code = code
+    this.circleId = circleId
+  }
+}
+
+const errorCode = (e: unknown) => String((e as { code?: string } | null)?.code ?? e)
+
 /**
  * サークルを作り、自分を代表者にする。
- * seed があれば、頒布物とイベントも一緒に入れる（準備画面ができるまでのお試し用）。
+ * seed があれば、続けて頒布物とイベントも入れる（準備画面ができるまでのお試し用）。
+ * 頒布物は1件ずつ書く（まとめて書くと、ルールの確認回数の上限を超えるため）。
  */
 export async function createCircle(
   uid: string,
@@ -86,17 +103,28 @@ export async function createCircle(
     role: '代表者' satisfies Role,
     joinedAt: serverTimestamp(),
   })
-  if (seed) {
-    const { items, event } = seed(circleId, uid)
-    for (const item of items) batch.set(doc(sub(circleId, 'items'), item.id), item)
-    batch.set(doc(sub(circleId, 'events'), event.id), event)
-  }
   batch.set(
     doc(db, 'users', uid),
     { circles: { [circleId]: { name: circleName.trim(), at: Date.now() } } },
     { merge: true },
   )
-  await batch.commit()
+  try {
+    await batch.commit()
+  } catch (e) {
+    throw new CreateCircleError('circle', errorCode(e))
+  }
+
+  if (seed) {
+    const { items, event } = seed(circleId, uid)
+    try {
+      await Promise.all([
+        ...items.map((item) => setDoc(doc(sub(circleId, 'items'), item.id), item)),
+        setDoc(doc(sub(circleId, 'events'), event.id), event),
+      ])
+    } catch (e) {
+      throw new CreateCircleError('sample', errorCode(e), circleId)
+    }
+  }
   return circleId
 }
 

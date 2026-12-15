@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { sampleSeed } from '../data/sample'
-import { createCircle, getCircleName, joinCircle } from '../firebase/circles'
+import { CreateCircleError, createCircle, getCircleName, joinCircle } from '../firebase/circles'
 import { signInErrorMessage, signInWithGoogle, signOut } from '../firebase/session'
 
 function Shell({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
@@ -89,8 +89,19 @@ export function SetupScreen({
     try {
       const id = await createCircle(uid, circleName, displayName, withSample ? sampleSeed : undefined)
       onCreated(id)
-    } catch {
-      setError('サークルを作れませんでした。電波のある場所でもう一度お試しください')
+    } catch (e) {
+      if (e instanceof CreateCircleError && e.step === 'sample' && e.circleId) {
+        // サークルはできているので、そのまま開く（サンプルは入っていない）
+        window.alert(`サークルは作れましたが、サンプルの頒布物を入れられませんでした（${e.code}）`)
+        onCreated(e.circleId)
+        return
+      }
+      const code = e instanceof CreateCircleError ? e.code : String(e)
+      setError(
+        code === 'permission-denied'
+          ? 'サーバーに断られました。Firestore の「ルール」が公開されているか確認してください（permission-denied）'
+          : `サークルを作れませんでした。電波のある場所でもう一度お試しください（${code}）`,
+      )
       setBusy(false)
     }
   }
