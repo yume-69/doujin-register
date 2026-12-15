@@ -58,7 +58,7 @@ export interface TxLine {
   price: number
 }
 
-interface TxBase {
+export interface TxBase {
   id: string
   circleId: string
   eventId: string
