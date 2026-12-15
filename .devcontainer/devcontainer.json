@@ -1,0 +1,15 @@
+{
+  "name": "即売会レジ",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
+  "postCreateCommand": "npm install",
+  "forwardPorts": [5173],
+  "portsAttributes": {
+    "5173": { "label": "アプリ（開発用サーバー）", "onAutoForward": "openBrowser" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["dbaeumer.vscode-eslint"],
+      "settings": { "files.encoding": "utf8" }
+    }
+  }
+}

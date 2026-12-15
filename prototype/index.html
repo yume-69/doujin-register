@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>即売会レジ試作品</title>
+<meta name="claude:search" content="同人即売会のブースで使う会計アプリの試作品。頒布物のボタンをタップし、ボタン上の＋と−で数量を調整して会計し、預かり金からおつりを計算し、無償の譲渡を売上と分けて記録する。取引履歴と在庫一覧もあり、スマホ向けの1画面アプリの見た目。POSレジ、販売管理、イベント会計。">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf3);--sub:light-dark(#5d6170,#a3a6b8);--line:light-dark(#dcdee6,#2a2d40);--soft:light-dark(#f2f3f7,#171a2a);--ac:light-dark(#1d2bd8,#7d88ff);--acs:light-dark(#e6e8fd,#1d2150);--warn:light-dark(#b45f00,#ffb054);--warns:light-dark(#fff3e0,#33240f);--bad:light-dark(#c4202f,#ff6b78)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:0 12px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+button:disabled{cursor:not-allowed;opacity:.45}
+.app{display:flex;flex-direction:column;height:100%;max-width:560px;margin:0 auto;border-inline:1px solid var(--line)}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0;line-height:1.2}
+header small{display:block;color:var(--sub);font-size:13px;font-weight:400}
+.sync{font-size:13px;color:var(--sub);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:#1f9d55}
+.dot.off{background:var(--warn)}
+main{flex:1;overflow-y:auto;padding:12px 16px 16px}
+nav.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line)}
+nav.tabs button{border:0;border-radius:0;min-height:56px;color:var(--sub);font-size:15px}
+nav.tabs button[aria-current=page]{color:var(--ac);font-weight:700;box-shadow:inset 0 3px 0 var(--ac)}
+.cats{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px}
+.cats button{flex:none;border-radius:999px;min-height:40px;font-size:15px}
+.cats button[aria-pressed=true]{background:var(--acs);border-color:var(--ac);color:var(--ac);font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;overflow:hidden}
+.tile .hit{border:0;border-radius:0;background:transparent;text-align:left;padding:10px 12px;min-height:84px;flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:2px}
+.tile b{font-size:15px;line-height:1.3}
+.tile .p{font-size:16px}
+.tile .r{font-size:13px;color:var(--sub)}
+.tile.low{border:2px solid var(--warn)}
+.tile.low .r{color:var(--warn);font-weight:700}
+.tile.out{background:var(--soft);color:var(--sub)}
+.tile.in{border:2px solid var(--ac)}
+.tile.in .hit:disabled{opacity:1;cursor:default}
+.tstep{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;border-top:1px solid var(--line);background:var(--acs)}
+.tstep button{border:0;border-radius:0;background:transparent;font-size:22px;font-weight:700;color:var(--ac)}
+.tstep span{text-align:center;font-weight:700;font-size:17px}
+.bar{border-top:1px solid var(--line);padding:10px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+.bar .c{color:var(--sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .t{font-size:22px;font-weight:700}
+.main{background:var(--acs);border:2px solid var(--ac);color:var(--ink);font-weight:700;font-size:17px;min-height:52px}
+.bar .main{grid-row:1/3;grid-column:2;padding:0 20px}
+.wide{width:100%}
+h2{font-size:17px;margin:4px 0 10px}
+.lines{list-style:none;margin:0;padding:0}
+.lines{display:grid;gap:8px;margin-bottom:8px}
+.lines .pl{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px}
+.lines .note{margin:0}
+.step{display:flex;align-items:center;gap:4px}
+.step button{min-width:44px;padding:0;font-size:18px}
+.step span{min-width:24px;text-align:center;font-weight:700}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0}
+.big{font-size:22px;font-weight:700}
+.huge{font-size:34px;font-weight:700}
+label{display:block;color:var(--sub);font-size:14px;margin:14px 0 6px}
+input,select{width:100%;min-height:48px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);font-size:16px}
+#paid{font-size:22px;text-align:right}
+.quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.chips button[aria-pressed=true]{background:var(--acs);border:2px solid var(--ac);font-weight:700}
+.note{color:var(--sub);font-size:13px;margin:6px 0 0}
+.short{color:var(--bad);font-weight:700}
+.log{list-style:none;margin:0;padding:0}
+.log li{border-bottom:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center}
+.log .k{font-size:13px;color:var(--sub)}
+.log .x{grid-row:1/3;grid-column:2}
+.log .gone{text-decoration:line-through;color:var(--sub)}
+.tag{display:inline-block;font-size:12px;border-radius:6px;padding:0 6px;margin-right:6px;background:var(--soft);color:var(--sub)}
+.tag.g{background:var(--warns);color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{font-size:13px;color:var(--sub);font-weight:400}
+td.z{color:var(--bad);font-weight:700}
+.toggle{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--sub);margin:0}
+.toggle input{width:22px;min-height:22px;height:22px}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;max-width:calc(100% - 32px);opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+.empty{color:var(--sub);text-align:center;padding:32px 0}
+.sample{color:var(--sub);font-size:13px;margin:12px 0 0}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>冬の即売会 A-12<small>試作品（データはこの端末にだけ保存）</small></h1>
+    <span class="sync" id="sync"><span class="dot" id="dot"></span><span id="synctext">オンライン</span></span>
+  </header>
+  <main id="main"></main>
+  <div id="bottom"></div>
+  <nav class="tabs" aria-label="画面の切り替え">
+    <button data-v="reg">レジ</button>
+    <button data-v="gift">譲渡</button>
+    <button data-v="log">履歴</button>
+    <button data-v="stock">在庫</button>
+  </nav>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+{
+const KEY = 'doujin-reg-proto-v1';
+const CATS = ['すべて','新刊','既刊','グッズ','セット'];
+const REASONS = ['知人・関係者','交換','見本誌の提出','その他'];
+const SAMPLE_ITEMS = [
+  {id:'n1',name:'新刊A',type:'新刊',price:1000,author:'みどり',stock:40},
+  {id:'n2',name:'新刊B',type:'新刊',price:800,author:'そら',stock:30},
+  {id:'n3',name:'新刊C（合同誌）',type:'新刊',price:1200,author:'そら',stock:25},
+  {id:'k1',name:'既刊A',type:'既刊',price:500,author:'みどり',stock:10},
+  {id:'k2',name:'既刊B',type:'既刊',price:500,author:'みどり',stock:3},
+  {id:'k3',name:'既刊C',type:'既刊',price:700,author:'ゆき',stock:0},
+  {id:'k4',name:'既刊D',type:'既刊',price:600,author:'ゆき',stock:6},
+  {id:'k5',name:'既刊E',type:'既刊',price:500,author:'そら',stock:8},
+  {id:'g1',name:'グッズA',type:'グッズ',price:300,author:'ゆき',stock:30},
+  {id:'g2',name:'グッズB',type:'グッズ',price:800,author:'ゆき',stock:12},
+  {id:'g3',name:'グッズC',type:'グッズ',price:150,author:'みどり',stock:50},
+  {id:'g4',name:'グッズD',type:'グッズ',price:200,author:'そら',stock:40},
+  {id:'g5',name:'グッズE',type:'グッズ',price:400,author:'みどり',stock:15},
+  {id:'s1',name:'セットA（新刊A＋新刊B）',type:'セット',price:1600,author:'みどり',parts:[{id:'n1',q:1},{id:'n2',q:1}]},
+  {id:'s2',name:'セットB（既刊A＋B＋E）',type:'セット',price:1300,author:'みどり',parts:[{id:'k1',q:1},{id:'k2',q:1},{id:'k5',q:1}]}
+];
+const LOW = 3;
+
+let S = {items:SAMPLE_ITEMS, txs:[], names:['サークル△△のひかりさん']};
+let view = 'reg', cat = 'すべて', cart = {}, paid = '', rep = true;
+let gift = {id:'n1', q:1, to:'', reason:'交換', got:''};
+
+const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (d && d.txs) S = {items: SAMPLE_ITEMS, txs: d.txs, names: d.names || []}; } catch (e) {} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const yen = n => (n < 0 ? '−¥' : '¥') + Math.abs(n).toLocaleString('ja-JP');
+const item = id => S.items.find(i => i.id === id);
+const hhmm = t => { const d = new Date(t); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
+
+// 取引から単品ごとの消費数を出す（セットは中身に展開）
+const cancelled = () => new Set(S.txs.filter(t => t.kind === 'cancel').map(t => t.target));
+const expand = (id, q, out) => { const it = item(id); if (!it) return; if (it.parts) it.parts.forEach(p => expand(p.id, p.q * q, out)); else out[id] = (out[id] || 0) + q; };
+const usage = () => {
+  const off = cancelled(), sold = {}, gave = {};
+  S.txs.forEach(t => { if (t.kind === 'cancel' || off.has(t.id)) return; t.lines.forEach(l => expand(l.id, l.q, t.kind === 'sale' ? sold : gave)); });
+  return {sold, gave};
+};
+const remainAll = (extra) => {
+  const {sold, gave} = usage(), r = {};
+  S.items.filter(i => !i.parts).forEach(i => r[i.id] = i.stock - (sold[i.id] || 0) - (gave[i.id] || 0));
+  if (extra) { const e = {}; Object.entries(extra).forEach(([id, q]) => expand(id, q, e)); Object.entries(e).forEach(([id, q]) => r[id] -= q); }
+  return r;
+};
+const remainOf = (it, r) => it.parts ? Math.min(...it.parts.map(p => Math.floor(Math.max(r[p.id], 0) / p.q))) : r[it.id];
+
+const toastEl = document.getElementById('toast');
+let tt;
+const toast = msg => { toastEl.textContent = msg; toastEl.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => toastEl.classList.remove('on'), 2600); };
+
+const cartCount = () => Object.values(cart).reduce((a, b) => a + b, 0);
+const cartTotal = () => Object.entries(cart).reduce((a, [id, q]) => a + item(id).price * q, 0);
+
+function renderReg() {
+  const r = remainAll(), rc = remainAll(cart);
+  const list = S.items.filter(i => cat === 'すべて' || i.type === cat);
+  const cats = CATS.map(c => `<button data-cat="${c}" aria-pressed="${c === cat}">${c}</button>`).join('');
+  const tiles = list.map(i => {
+    const left = remainOf(i, r), canAdd = remainOf(i, rc) > 0, n = cart[i.id] || 0;
+    const cls = left <= 0 ? 'out' : n ? 'in' : left <= LOW ? 'low' : '';
+    return `<div class="tile ${cls}"><button class="hit" data-add="${i.id}" ${left <= 0 || !canAdd ? 'disabled' : ''} aria-label="${esc(i.name)} ${yen(i.price)} 残り${left}">
+      <b>${esc(i.name)}</b><span class="p">${yen(i.price)}</span><span class="r">${left <= 0 ? '完売' : '残り' + left + (n && !canAdd ? '・全部選択中' : '')}</span></button>
+      ${n ? `<div class="tstep"><button data-dec="${i.id}" aria-label="${esc(i.name)}を1つ減らす">−</button><span>${n}</span><button data-inc="${i.id}" ${canAdd ? '' : 'disabled'} aria-label="${esc(i.name)}を1つ増やす">+</button></div>` : ''}</div>`;
+  }).join('');
+  main.innerHTML = `<div class="cats" role="group" aria-label="種別">${cats}</div><div class="grid">${tiles}</div><p class="sample">頒布物と作者名はサンプルです。</p>`;
+  const names = Object.entries(cart).map(([id, q]) => `${item(id).name} ×${q}`).join('、');
+  bottom.innerHTML = `<div class="bar"><span class="c">${cartCount() ? esc(names) : 'タップして追加'}</span><span class="t">${yen(cartTotal())}</span><button class="main" id="go" ${cartCount() ? '' : 'disabled'}>お会計へ</button></div>`;
+}
+
+function quickAmounts(total) {
+  const c = [total, Math.ceil(total / 1000) * 1000, Math.ceil(total / 5000) * 5000, Math.ceil(total / 10000) * 10000, 10000];
+  return [...new Set(c)].filter(v => v >= total).slice(0, 4);
+}
+
+function renderPay() {
+  const total = cartTotal(), rc = remainAll(cart);
+  const lines = Object.entries(cart).map(([id, q]) => {
+    const it = item(id), more = remainOf(it, rc) > 0;
+    return `<li class="tile in"><div class="pl"><span><b>${esc(it.name)}</b><br><small class="note">${yen(it.price)} × ${q}</small></span><b class="big">${yen(it.price * q)}</b></div>
+      <div class="tstep"><button data-dec="${id}" aria-label="${esc(it.name)}を1つ減らす">−</button><span>${q}</span><button data-inc="${id}" ${more ? '' : 'disabled'} aria-label="${esc(it.name)}を1つ増やす">+</button></div></li>`;
+  }).join('');
+  const p = Number(paid) || 0, change = p - total;
+  main.innerHTML = `<h2>お会計</h2><ul class="lines">${lines}</ul>
+    <div class="row"><span>合計</span><span class="big">${yen(total)}</span></div>
+    <label for="paid">お預かり</label>
+    <input id="paid" inputmode="numeric" pattern="[0-9]*" placeholder="金額を入力" value="${esc(paid)}" autocomplete="off">
+    <div class="quick">${quickAmounts(total).map(v => `<button data-paid="${v}">${v === total ? 'ちょうど' : yen(v)}</button>`).join('')}</div>
+    <div class="row" style="margin-top:16px"><span>おつり</span><span class="huge" id="change">${p ? (change >= 0 ? yen(change) : '<span class="short">' + yen(-change) + ' 不足</span>') : '—'}</span></div>`;
+  bottom.innerHTML = `<div class="bar" style="grid-template-columns:auto minmax(0,1fr)"><button id="back">戻る</button><button class="main" id="ok" ${p >= total && total > 0 ? '' : 'disabled'}>確定してレジに戻る</button></div>`;
+}
+
+function renderGift() {
+  const r = remainAll(), it = item(gift.id), left = remainOf(it, r);
+  if (gift.q > Math.max(left, 1)) gift.q = Math.max(left, 1);
+  const opts = S.items.map(i => `<option value="${i.id}" ${i.id === gift.id ? 'selected' : ''}>${esc(i.name)}（残り${Math.max(remainOf(i, r), 0)}）</option>`).join('');
+  const recent = S.txs.filter(t => t.kind === 'gift').slice(-3).reverse();
+  main.innerHTML = `<h2>譲渡の記録</h2><p class="note" style="margin-top:-6px">売上には入りません。在庫だけが減ります。</p>
+    <label for="gitem">頒布物</label><select id="gitem">${opts}</select>
+    <label>数量</label><div class="step"><button data-gq="-1" aria-label="1つ減らす">−</button><span>${gift.q}</span><button data-gq="1" ${gift.q < left ? '' : 'disabled'} aria-label="1つ増やす">+</button></div>
+    <label for="gto">譲り先</label><input id="gto" list="names" value="${esc(gift.to)}" placeholder="例：サークル△△の〇〇さん" autocomplete="off">
+    <datalist id="names">${S.names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <label>理由</label><div class="chips" role="group" aria-label="理由">${REASONS.map(x => `<button data-reason="${x}" aria-pressed="${x === gift.reason}">${x}</button>`).join('')}</div>
+    ${gift.reason === '交換' ? `<label for="ggot">交換で受け取った物（任意）</label><input id="ggot" value="${esc(gift.got)}" placeholder="例：相手サークルの新刊" autocomplete="off">` : ''}
+    ${recent.length ? `<h2 style="margin-top:24px">最近の譲渡</h2><ul class="log">${recent.map(logRow).join('')}</ul>` : ''}`;
+  bottom.innerHTML = `<div class="bar" style="grid-template-columns:minmax(0,1fr)"><button class="main wide" id="gsave" ${left > 0 ? '' : 'disabled'}>${left > 0 ? '記録する' : '在庫がありません'}</button></div>`;
+}
+
+function logRow(t) {
+  const off = cancelled().has(t.id);
+  const what = t.lines.map(l => `${esc(item(l.id)?.name ?? '削除済み')} ×${l.q}`).join('、');
+  const head = t.kind === 'sale' ? `<span class="tag">頒布</span>${yen(t.total)}` : `<span class="tag g">譲渡</span>${esc(t.reason)}`;
+  const sub = t.kind === 'sale' ? `${hhmm(t.at)}　預かり ${yen(t.paid)}` : `${hhmm(t.at)}　${esc(t.to || '譲り先未入力')}${t.got ? '　受取：' + esc(t.got) : ''}`;
+  return `<li><span class="${off ? 'gone' : ''}">${head}　${what}</span><span class="k">${sub}${off ? '　取り消し済み' : ''}</span>
+    ${view === 'log' && !off ? `<button class="x" data-cancel="${t.id}" ${rep ? '' : 'disabled'}>取り消し</button>` : ''}</li>`;
+}
+
+function renderLog() {
+  const txs = S.txs.filter(t => t.kind !== 'cancel').slice().reverse();
+  main.innerHTML = `<h2>取引履歴</h2>
+    <p class="toggle"><input type="checkbox" id="rep" ${rep ? 'checked' : ''}><label for="rep" style="margin:0">代表者として操作する（試作品用の切り替え）</label></p>
+    ${txs.length ? `<ul class="log">${txs.map(logRow).join('')}</ul>` : '<p class="empty">まだ取引はありません</p>'}`;
+  bottom.innerHTML = '';
+}
+
+function renderStock() {
+  const {sold, gave} = usage(), r = remainAll();
+  const salesBy = {}, off = cancelled();
+  S.txs.forEach(t => { if (t.kind !== 'sale' || off.has(t.id)) return; t.lines.forEach(l => { const a = item(l.id)?.author || '不明'; salesBy[a] = (salesBy[a] || 0) + l.price * l.q; }); });
+  const rows = S.items.filter(i => !i.parts).map(i => `<tr><td>${esc(i.name)}</td><td>${i.stock}</td><td>${sold[i.id] || 0}</td><td>${gave[i.id] || 0}</td><td class="${r[i.id] <= 0 ? 'z' : ''}">${r[i.id]}</td></tr>`).join('');
+  const sum = Object.values(salesBy).reduce((a, b) => a + b, 0);
+  main.innerHTML = `<h2>在庫一覧</h2><p class="note" style="margin-top:-6px">セットの頒布・譲渡は中身の単品に含めて数えます。</p>
+    <div style="overflow-x:auto"><table><thead><tr><th>頒布物</th><th>搬入</th><th>頒布</th><th>譲渡</th><th>残り</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <h2 style="margin-top:24px">作者ごとの売上</h2>
+    ${Object.keys(salesBy).length ? Object.entries(salesBy).map(([a, v]) => `<div class="row"><span>${esc(a)}</span><b>${yen(v)}</b></div>`).join('') + `<div class="row" style="border-top:1px solid var(--line)"><span>合計</span><span class="big">${yen(sum)}</span></div>` : '<p class="empty">まだ売上はありません</p>'}
+    <button id="reset" style="margin-top:24px" class="wide">試作品のデータを最初に戻す</button>`;
+  bottom.innerHTML = '';
+}
+
+let resetArmed = false;
+function render() {
+  document.querySelectorAll('nav.tabs button').forEach(b => b.toggleAttribute('aria-current', false) || (b.dataset.v === (view === 'pay' ? 'reg' : view) && b.setAttribute('aria-current', 'page')));
+  ({reg: renderReg, pay: renderPay, gift: renderGift, log: renderLog, stock: renderStock})[view]();
+}
+
+const main = document.getElementById('main'), bottom = document.getElementById('bottom');
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const d = b.dataset;
+  if (d.v) { view = d.v; resetArmed = false; render(); main.scrollTop = 0; return; }
+  if (d.cat) { cat = d.cat; render(); return; }
+  if (d.add) { cart[d.add] = (cart[d.add] || 0) + 1; render(); return; }
+  if (b.id === 'go') { paid = ''; view = 'pay'; render(); return; }
+  if (b.id === 'back') { view = 'reg'; render(); return; }
+  if (d.inc) { cart[d.inc]++; render(); return; }
+  if (d.dec) { if (--cart[d.dec] <= 0) delete cart[d.dec]; if (!cartCount()) view = 'reg'; render(); return; }
+
+  if (d.paid) { paid = d.paid; render(); return; }
+  if (b.id === 'ok') {
+    const total = cartTotal(), p = Number(paid);
+    S.txs.push({id: 't' + Date.now(), at: Date.now(), kind: 'sale', lines: Object.entries(cart).map(([id, q]) => ({id, q, price: item(id).price})), total, paid: p});
+    save(); cart = {}; paid = ''; view = 'reg'; render();
+    toast(`記録しました　おつり ${yen(p - total)}`); return;
+  }
+  if (d.gq) { gift.q = Math.max(1, gift.q + Number(d.gq)); render(); return; }
+  if (d.reason) { gift.reason = d.reason; render(); return; }
+  if (b.id === 'gsave') {
+    const to = gift.to.trim();
+    S.txs.push({id: 't' + Date.now(), at: Date.now(), kind: 'gift', lines: [{id: gift.id, q: gift.q, price: 0}], to, reason: gift.reason, got: gift.reason === '交換' ? gift.got.trim() : ''});
+    if (to && !S.names.includes(to)) S.names.push(to);
+    save(); toast(`${item(gift.id).name} ×${gift.q} を譲渡として記録しました`);
+    gift = {id: gift.id, q: 1, to: '', reason: gift.reason, got: ''}; render(); return;
+  }
+  if (d.cancel) {
+    S.txs.push({id: 't' + Date.now(), at: Date.now(), kind: 'cancel', target: d.cancel, lines: []});
+    save(); render(); toast('取り消しを記録しました（元の記録は残ります）'); return;
+  }
+  if (b.id === 'reset') {
+    if (!resetArmed) { resetArmed = true; b.textContent = 'もう一度押すと最初に戻します'; return; }
+    S = {items: SAMPLE_ITEMS, txs: [], names: ['サークル△△のひかりさん']}; cart = {}; resetArmed = false; save(); render(); toast('最初の状態に戻しました'); return;
+  }
+});
+
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'paid') {
+    paid = t.value.replace(/[^0-9]/g, ''); t.value = paid;
+    const total = cartTotal(), p = Number(paid) || 0, ch = document.getElementById('change');
+    ch.innerHTML = p ? (p >= total ? yen(p - total) : '<span class="short">' + yen(total - p) + ' 不足</span>') : '—';
+    document.getElementById('ok').disabled = !(p >= total && total > 0);
+  }
+  if (t.id === 'gto') gift.to = t.value;
+  if (t.id === 'ggot') gift.got = t.value;
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'gitem') { gift.id = e.target.value; gift.q = 1; render(); }
+  if (e.target.id === 'rep') { rep = e.target.checked; render(); }
+});
+
+const net = () => { const on = navigator.onLine; document.getElementById('dot').classList.toggle('off', !on); document.getElementById('synctext').textContent = on ? 'オンライン' : 'オフライン（端末に保存）'; };
+addEventListener('online', net); addEventListener('offline', net);
+
+load(); net(); render();
+}
+</script>
+</body>
+</html>
