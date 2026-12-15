@@ -5,6 +5,7 @@ rules_version = '2';
 // - 頒布物・イベントの登録と、取引の取り消しは代表者だけ
 // - 取引は追記のみ（書き換え・削除はできない）
 // - サークルに入れるのは、作った本人（代表者として）と、有効な招待を持つ人（メンバーとして）
+// - 解散したサークルは書き込めず、読めるのは代表者だけ（過去の記録を残すため、データは消さない）
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -27,6 +28,20 @@ service cloud.firestore {
 
     function isRep(c) {
       return isMember(c) && get(myMemberPath(c)).data.role == '代表者';
+    }
+
+    function dissolved(c) {
+      return get(circlePath(c)).data.get('dissolvedAt', null) != null;
+    }
+
+    // 解散したサークルは代表者だけが読める
+    function canRead(c) {
+      return isMember(c) && (isRep(c) || !dissolved(c));
+    }
+
+    // 解散したサークルには誰も書き込めない
+    function canWrite(c) {
+      return isMember(c) && !dissolved(c);
     }
 
     // まとめて書くとき（サークル作成と同時に頒布物を入れるなど）用。書いた後の状態で判断する
@@ -52,14 +67,21 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['name', 'createdBy', 'createdAt'])
         && request.resource.data.createdBy == request.auth.uid
         && validName(request.resource.data.name, 50);
-      allow update: if isRep(c)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
-        && validName(request.resource.data.name, 50);
+      allow update: if isRep(c) && resource.data.get('dissolvedAt', null) == null && (
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+          && validName(request.resource.data.name, 50))
+        ||
+        // 解散：一度だけ。取り消しはできない
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dissolvedAt', 'dissolvedBy'])
+          && request.resource.data.dissolvedAt == request.time
+          && request.resource.data.dissolvedBy == request.auth.uid)
+      );
 
       match /members/{uid} {
-        allow read: if isMember(c);
+        allow read: if canRead(c);
 
         allow create: if signedIn() && uid == request.auth.uid
+          && getAfter(circlePath(c)).data.get('dissolvedAt', null) == null
           && request.resource.data.keys().hasOnly(['displayName', 'role', 'joinedAt', 'inviteCode'])
           && validName(request.resource.data.displayName, 30)
           && (
@@ -75,20 +97,23 @@ service cloud.firestore {
           );
 
         // 代表者は役割を変えられる。本人は表示名だけ変えられる
-        allow update: if (isRep(c)
+        allow update: if !dissolved(c) && (
+          (isRep(c)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
             && request.resource.data.role in ['代表者', 'メンバー'])
-          || (uid == request.auth.uid
+          ||
+          (uid == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName'])
-            && validName(request.resource.data.displayName, 30));
+            && validName(request.resource.data.displayName, 30))
+        );
 
         // 代表者は自分以外を外せる
-        allow delete: if isRep(c) && uid != request.auth.uid;
+        allow delete: if isRep(c) && !dissolved(c) && uid != request.auth.uid;
       }
 
       match /invites/{code} {
         allow read, delete: if isRep(c);
-        allow create: if isRep(c)
+        allow create: if isRep(c) && !dissolved(c)
           && request.resource.data.keys().hasOnly(['createdBy', 'createdAt', 'expiresAt'])
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.expiresAt is timestamp
@@ -96,28 +121,28 @@ service cloud.firestore {
       }
 
       match /items/{id} {
-        allow read: if isMember(c);
-        allow create, update: if isRepAfter(c)
+        allow read: if canRead(c);
+        allow create, update: if isRepAfter(c) && !dissolved(c)
           && request.resource.data.id == id
           && request.resource.data.circleId == c
           && validName(request.resource.data.name, 60)
           && request.resource.data.price is int
           && request.resource.data.price >= 0;
-        allow delete: if isRep(c);
+        allow delete: if isRep(c) && !dissolved(c);
       }
 
       match /events/{id} {
-        allow read: if isMember(c);
-        allow create, update: if isRepAfter(c)
+        allow read: if canRead(c);
+        allow create, update: if isRepAfter(c) && !dissolved(c)
           && request.resource.data.id == id
           && request.resource.data.circleId == c
           && validName(request.resource.data.name, 60);
-        allow delete: if isRep(c);
+        allow delete: if isRep(c) && !dissolved(c);
       }
 
       match /txs/{t} {
-        allow read: if isMember(c);
-        allow create: if isMember(c)
+        allow read: if canRead(c);
+        allow create: if canWrite(c)
           && request.resource.data.id == t
           && request.resource.data.circleId == c
           && request.resource.data.memberId == request.auth.uid

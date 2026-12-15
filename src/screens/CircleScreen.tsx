@@ -1,7 +1,7 @@
 // サークル画面：イベントの切り替え、メンバー、招待リンク、サークルの切り替え、ログアウト
 
 import { useState } from 'react'
-import { createInvite, INVITE_DAYS, type MyCircle } from '../firebase/circles'
+import { createInvite, dissolveCircle, INVITE_DAYS, type MyCircle } from '../firebase/circles'
 import { signOut } from '../firebase/session'
 import type { CircleEvent, Member } from '../domain/types'
 
@@ -14,6 +14,9 @@ interface Props {
   eventId: string | undefined
   isRep: boolean
   pending: number
+  /** 解散したサークル（見るだけ） */
+  dissolved: boolean
+  onCreateCircle: () => void
   onSelectEvent: (id: string) => void
   onSwitchCircle: (id: string) => void
   onOpenItems: () => void
@@ -30,6 +33,8 @@ export function CircleScreen({
   eventId,
   isRep,
   pending,
+  dissolved,
+  onCreateCircle,
   onSelectEvent,
   onSwitchCircle,
   onOpenItems,
@@ -38,6 +43,8 @@ export function CircleScreen({
 }: Props) {
   const [invite, setInvite] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [confirmName, setConfirmName] = useState('')
+  const [dissolving, setDissolving] = useState(false)
   const sortedEvents = [...events].sort((a, b) => b.date.localeCompare(a.date))
 
   const makeInvite = async () => {
@@ -48,6 +55,18 @@ export function CircleScreen({
       onToast('招待リンクを作れませんでした。電波のある場所でもう一度お試しください')
     } finally {
       setBusy(false)
+    }
+  }
+
+  const dissolve = async () => {
+    setDissolving(true)
+    try {
+      await dissolveCircle(circle.id, uid)
+      onToast('サークルを解散しました。過去の記録は代表者が見られます')
+    } catch {
+      onToast('解散できませんでした。電波のある場所でもう一度お試しください')
+    } finally {
+      setDissolving(false)
     }
   }
 
@@ -84,8 +103,14 @@ export function CircleScreen({
         <p className="note">イベントがまだありません。</p>
       )}
 
+      {dissolved && (
+        <p className="short">
+          このサークルは解散しました。新しい記録はできません。過去の記録は「履歴」と「在庫」で見られます。
+        </p>
+      )}
+
       <h2 className="section">頒布物とイベント</h2>
-      {isRep ? (
+      {isRep && !dissolved ? (
         <p className="note lead">登録と変更は、画面下の「登録」タブから行います。</p>
       ) : (
         <div className="quick">
@@ -111,7 +136,7 @@ export function CircleScreen({
         ))}
       </ul>
 
-      {isRep && (
+      {isRep && !dissolved && (
         <>
           <h2 className="section">メンバーを招待する</h2>
           <p className="note lead">
@@ -138,6 +163,42 @@ export function CircleScreen({
         </>
       )}
 
+      {isRep && !dissolved && (
+        <>
+          <h2 className="section">サークルを解散する</h2>
+          <p className="note lead">
+            解散すると、メンバーはこのサークルを開けなくなり、誰も記録できなくなります。過去の記録は消えず、代表者だけが見られます。解散は取り消せません。
+          </p>
+          {pending > 0 ? (
+            <p className="short">
+              まだサーバーに送っていない記録が{pending}件あります。送り終えてから解散してください。
+            </p>
+          ) : (
+            <>
+              <label htmlFor="dissolve-name">確認のため、サークル名「{circle.name}」を入力してください</label>
+              <input
+                id="dissolve-name"
+                value={confirmName}
+                onChange={(e) => setConfirmName(e.target.value)}
+                autoComplete="off"
+              />
+              <button
+                type="button"
+                className="wide gap danger"
+                disabled={confirmName.trim() !== circle.name || dissolving}
+                onClick={dissolve}
+              >
+                {dissolving ? '解散しています…' : 'サークルを解散する'}
+              </button>
+            </>
+          )}
+        </>
+      )}
+
+      <h2 className="section">ほかのサークル</h2>
+      <button type="button" className="wide" onClick={onCreateCircle}>
+        新しいサークルを作る
+      </button>
       {circles.length > 1 && (
         <>
           <label htmlFor="circle">サークルを切り替える</label>

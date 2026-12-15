@@ -68,10 +68,12 @@ interface Props {
   eventId: string
   itemMap: ReadonlyMap<string, Item>
   isRep: boolean
+  /** 取り消しできないときの説明（なければ代表者だけができる旨） */
+  cancelNote?: string
   onCancel: (targetId: string) => void
 }
 
-export function LogScreen({ txs, eventId, itemMap, isRep, onCancel }: Props) {
+export function LogScreen({ txs, eventId, itemMap, isRep, cancelNote, onCancel }: Props) {
   // 取り消しは2回押して確定する（押し間違い防止）
   const [armed, setArmed] = useState<string | null>(null)
   const history = historyOf(txs, eventId)
@@ -80,7 +82,7 @@ export function LogScreen({ txs, eventId, itemMap, isRep, onCancel }: Props) {
   return (
     <main className="body">
       <h2>取引履歴</h2>
-      {!isRep && <p className="note">取り消しは代表者だけができます。</p>}
+      {!isRep && <p className="note">{cancelNote ?? '取り消しは代表者だけができます。'}</p>}
 
       {history.length === 0 ? (
         <p className="empty">まだ取引はありません</p>

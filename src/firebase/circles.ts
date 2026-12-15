@@ -12,6 +12,7 @@ import {
   Timestamp,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   onSnapshot,
@@ -19,6 +20,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   writeBatch,
 } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
@@ -187,8 +189,10 @@ export interface CircleData {
   txs: Transaction[]
   /** まだサーバーに届いていない取引の数 */
   pending: number
-  /** 読み込みに失敗した（メンバーでない、など） */
+  /** 読み込みに失敗した（メンバーでない、解散した、など） */
   denied: boolean
+  /** 解散したサークル（代表者だけが過去の記録を見られる） */
+  dissolved: boolean
 }
 
 /** サークルのデータをまとめて見張る。端末の中のデータがあれば、電波がなくてもすぐ出る */
@@ -204,6 +208,11 @@ export function useCircleData(circleId: string): CircleData | undefined {
     const fail = () => put({ denied: true })
 
     const unsubs = [
+      onSnapshot(
+        circleDoc(circleId),
+        (snap) => put({ dissolved: snap.data({ serverTimestamps: 'estimate' })?.dissolvedAt != null }),
+        () => put({ dissolved: false }),
+      ),
       onSnapshot(
         sub(circleId, 'members'),
         (s) =>
@@ -238,10 +247,13 @@ export function useCircleData(circleId: string): CircleData | undefined {
   }, [circleId])
 
   if (state?.circleId !== circleId) return undefined
-  const { members, items, events, txs, pending, denied } = state.data
-  if (denied) return { members: [], items: [], events: [], txs: [], pending: 0, denied: true }
-  if (!members || !items || !events || !txs) return undefined
-  return { members, items, events, txs, pending: pending ?? 0, denied: false }
+  const { members, items, events, txs, pending, denied, dissolved } = state.data
+  if (denied) {
+    if (dissolved === undefined) return undefined
+    return { members: [], items: [], events: [], txs: [], pending: 0, denied: true, dissolved }
+  }
+  if (!members || !items || !events || !txs || dissolved === undefined) return undefined
+  return { members, items, events, txs, pending: pending ?? 0, denied: false, dissolved }
 }
 
 /**
@@ -269,4 +281,17 @@ export function saveEvent(event: CircleEvent, onRejected: (error: unknown) => vo
 
 export function deleteEvent(circleId: string, eventId: string, onRejected: (error: unknown) => void): void {
   deleteDoc(doc(sub(circleId, 'events'), eventId)).catch(onRejected)
+}
+
+/**
+ * サークルを解散する（代表者だけ。取り消しはできない）。
+ * データは消さず、代表者だけが過去の記録を見られるようにする。新しい記録はできなくなる。
+ */
+export async function dissolveCircle(circleId: string, uid: string): Promise<void> {
+  await updateDoc(circleDoc(circleId), { dissolvedAt: serverTimestamp(), dissolvedBy: uid })
+}
+
+/** 自分のサークル一覧から外す（解散したサークルや、外されたサークル） */
+export async function removeFromMyCircles(uid: string, circleId: string): Promise<void> {
+  await setDoc(doc(db, 'users', uid), { circles: { [circleId]: deleteField() } }, { merge: true })
 }

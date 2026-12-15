@@ -2,7 +2,14 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { sampleSeed } from '../data/sample'
-import { CreateCircleError, createCircle, getCircleName, joinCircle } from '../firebase/circles'
+import {
+  CreateCircleError,
+  createCircle,
+  getCircleName,
+  joinCircle,
+  removeFromMyCircles,
+  type MyCircle,
+} from '../firebase/circles'
 import { signInErrorMessage, signInWithGoogle, signOut } from '../firebase/session'
 
 function Shell({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
@@ -71,10 +78,13 @@ export function SetupScreen({
   uid,
   defaultName,
   onCreated,
+  onCancel,
 }: {
   uid: string
   defaultName: string
   onCreated: (circleId: string) => void
+  /** あれば「やめる」を出す（ほかのサークルに入っているとき） */
+  onCancel?: () => void
 }) {
   const [circleName, setCircleName] = useState('')
   const [displayName, setDisplayName] = useState(defaultName)
@@ -109,7 +119,12 @@ export function SetupScreen({
   return (
     <Shell
       footer={
-        <div className="bar one">
+        <div className={onCancel ? 'bar two' : 'bar one'}>
+          {onCancel && (
+            <button type="button" onClick={onCancel}>
+              やめる
+            </button>
+          )}
           <button type="button" className="primary" onClick={create} disabled={!ready || busy}>
             {busy ? '作成中…' : 'サークルを作る'}
           </button>
@@ -251,6 +266,73 @@ export function JoinScreen({
           {error}
         </p>
       )}
+    </Shell>
+  )
+}
+
+/** メンバーから見た、解散したサークル */
+export function DissolvedScreen({
+  uid,
+  circle,
+  others,
+  onSwitch,
+  onCreateCircle,
+}: {
+  uid: string
+  circle: MyCircle
+  others: MyCircle[]
+  onSwitch: (circleId: string) => void
+  onCreateCircle: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const remove = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await removeFromMyCircles(uid, circle.id)
+    } catch {
+      setError('一覧から外せませんでした。電波のある場所でもう一度お試しください')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Shell
+      footer={
+        <div className="bar one">
+          <button type="button" className="primary" onClick={remove} disabled={busy}>
+            {busy ? '外しています…' : 'このサークルを一覧から外す'}
+          </button>
+        </div>
+      }
+    >
+      <h2>サークルは解散しました</h2>
+      <p>
+        「<b>{circle.name}</b>」は代表者が解散しました。過去の記録は代表者が持っています。
+      </p>
+      {error && (
+        <p className="short" role="alert">
+          {error}
+        </p>
+      )}
+      {others.length > 0 && (
+        <>
+          <label htmlFor="other-circle">ほかのサークルを開く</label>
+          <select id="other-circle" value="" onChange={(e) => e.target.value && onSwitch(e.target.value)}>
+            <option value="">選んでください</option>
+            {others.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      <button type="button" className="wide gap" onClick={onCreateCircle}>
+        新しいサークルを作る
+      </button>
     </Shell>
   )
 }

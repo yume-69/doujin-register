@@ -48,10 +48,14 @@ interface Props {
   circles: MyCircle[]
   data: CircleData
   onSwitchCircle: (circleId: string) => void
+  onCreateCircle: () => void
 }
 
-export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) {
-  const [view, setView] = useState<View>('reg')
+/** 解散したサークルで開けない画面（記録や登録をする画面） */
+const WRITE_VIEWS: View[] = ['reg', 'pay', 'gift', 'items', 'events']
+
+export function EventDay({ uid, circle, circles, data, onSwitchCircle, onCreateCircle }: Props) {
+  const [viewState, setView] = useState<View>('reg')
   const [cart, setCart] = useState<Cart>({})
   const [category, setCategory] = useState<Category>('すべて')
   const [eventId, setEventId] = useState<string | null>(() =>
@@ -63,6 +67,9 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
   const { members, items, events, txs, pending } = data
   const me = members.find((m) => m.id === uid)
   const isRep = me?.role === '代表者'
+  // 解散したサークル：代表者が過去の記録（履歴・在庫）を見るだけ
+  const readOnly = data.dissolved
+  const view: View = readOnly && WRITE_VIEWS.includes(viewState) ? 'log' : viewState
   const event = pickEvent(events, eventId)
   const itemMap = useMemo(() => toItemMap(items), [items])
   // レジ・譲渡・在庫に出すのは、頒布をやめていないもの（並びは種別順・登録順）
@@ -72,7 +79,11 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
     [event, items, txs],
   )
 
-  const tabs = isRep ? [...TABS, REP_TAB] : TABS
+  const tabs = readOnly
+    ? TABS.filter((t) => t.id === 'log' || t.id === 'stock')
+    : isRep
+      ? [...TABS, REP_TAB]
+      : TABS
   let tab: Tab | null = null
   if (view === 'pay') tab = 'reg'
   else if (view === 'items' || view === 'events') tab = isRep ? 'prep' : null
@@ -176,6 +187,8 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
         pending={pending}
         onSelectEvent={selectEvent}
         onSwitchCircle={onSwitchCircle}
+        dissolved={readOnly}
+        onCreateCircle={onCreateCircle}
         onOpenItems={() => openPrep('items')}
         onOpenEvents={() => openPrep('events')}
         onToast={show}
@@ -261,7 +274,8 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
         txs={txs}
         eventId={event.id}
         itemMap={itemMap}
-        isRep={isRep}
+        isRep={isRep && !readOnly}
+        cancelNote={readOnly ? '解散したサークルなので、記録は見るだけです。' : undefined}
         onCancel={onCancel}
       />
     )
@@ -293,7 +307,10 @@ export function EventDay({ uid, circle, circles, data, onSwitchCircle }: Props) 
           <h1>
             {event ? `${event.name}${event.space ? ` ${event.space}` : ''}` : circle.name}
             <small>
-              {circle.name}・{me?.displayName ?? ''}（{me?.role ?? '確認中'}）▾
+              {readOnly
+                ? `${circle.name}（解散済み・閲覧のみ）`
+                : `${circle.name}・${me?.displayName ?? ''}（${me?.role ?? '確認中'}）`}
+              ▾
             </small>
           </h1>
         </button>
