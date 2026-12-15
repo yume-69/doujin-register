@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "deploy": "npm run build && npx -y firebase-tools@latest deploy --only hosting,firestore:rules",
+    "firebase:login": "npx -y firebase-tools@latest login --no-localhost"
   },
   "dependencies": {
     "firebase": "^13.5.1",
